@@ -154,8 +154,8 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <p id="lede">Mesa has <b id="h-n">8,931</b> retention basins. From the air, more than half of their area has no plant cover. Every one could hold native plants. This map shows where they are and who to ask.</p>
   </div>
   <div id="tiles">
-    <div class="tile"><div class="v" id="t-n">8,931</div><div class="l">basins on city record</div></div>
-    <div class="tile"><div class="v" id="t-a">3,649</div><div class="l">acres in total</div></div>
+    <div class="tile"><div class="v" id="t-n">8,931</div><div class="l">basins shown</div></div>
+    <div class="tile"><div class="v" id="t-a">3,649</div><div class="l">acres shown</div></div>
     <div class="tile bare"><div class="v" id="t-p">56%</div><div class="l">of that area is bare</div></div>
   </div>
   <div id="filters">
@@ -305,12 +305,13 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   function intro() {
     var pad = window.innerWidth > 860 ? { left: 410, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: window.innerHeight * 0.5 };
     if (reduce) { map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 0 }); return; }
-    count($('h-bare'), S.bareAcres, 2200); count($('t-n'), S.n, 1600); count($('h-n'), S.n, 1600); count($('t-a'), S.acres, 1900);
+    count($('h-bare'), S.bareAcres, 2200, true); count($('h-n'), S.n, 1600, true); count($('t-n'), S.n, 1600); count($('t-a'), S.acres, 1900);
     map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 3600, easing: function (t) { return 1 - Math.pow(1 - t, 3); } });
   }
-  function count(el, to, ms) {
-    var t0 = performance.now();
-    (function step(now) { var t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3); el.textContent = fmt(to * e); if (t < 1) requestAnimationFrame(step); })(t0);
+  var gen = 0;
+  function count(el, to, ms, keep) {
+    var t0 = performance.now(), g = gen;
+    (function step(now) { if (!keep && g !== gen) return; var t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3); el.textContent = fmt(to * e); if (t < 1) requestAnimationFrame(step); })(t0);
   }
 
   var loaded = {};
@@ -369,7 +370,6 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     $('closemethod').addEventListener('click', function () { $('method').classList.remove('on'); });
     $('method').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('on'); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('method').classList.remove('on'); } });
-    $('t-p').textContent = Math.round(100 * S.bareAcres / S.acres) + '%';
   }
   function tab(w) {
     $('tab-t').setAttribute('aria-selected', w === 't'); $('tab-o').setAttribute('aria-selected', w === 'o');
@@ -379,7 +379,9 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   function renderShowing() {
     var n = 0, a = 0, b = 0;
     for (var i = 0; i < P.length; i++) { var p = P[i]; if (pass(p)) { n++; a += p.a; b += p.b; } }
-    $('showing').innerHTML = 'Showing <b>' + fmt(n) + '</b> basins · <b>' + fmt(a) + '</b> acres · <b>' + fmt(b) + '</b> bare';
+    gen++;
+    $('t-n').textContent = fmt(n); $('t-a').textContent = fmt(a); $('t-p').textContent = a > 0 ? Math.round(100 * b / a) + '%' : '0%';
+    $('showing').innerHTML = '<b>' + fmt(b) + '</b> bare acres in the basins shown';
   }
   function renderList() {
     var rows = P.filter(pass).sort(function (x, y) { return y.b - x.b; }).slice(0, 100), el = $('list-t');
@@ -408,8 +410,8 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       var w = 180, e = -180, s = 90, n = -90, k = 0;
       P.forEach(function (p) { if (p.o === o) { k++; w = Math.min(w, p.x); e = Math.max(e, p.x); s = Math.min(s, p.y); n = Math.max(n, p.y); } });
       if (k && map) map.fitBounds([[w, s], [e, n]], { padding: pads(60), maxZoom: 15.5, duration: reduce ? 0 : 1400 });
-      tab('t');
     }
+    Array.prototype.forEach.call(document.querySelectorAll('#list-o .row'), function (r) { r.classList.toggle('sel', +r.dataset.o === o); });
     refresh();
   }
   function pads(x) { return window.innerWidth > 860 ? { left: 410 + x, right: (state.sel ? 380 : 0) + x, top: x, bottom: x } : { left: x, right: x, top: x, bottom: window.innerHeight * 0.54 + x }; }
