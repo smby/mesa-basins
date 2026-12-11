@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bare basins of Mesa</title>
+<meta name="claude:search" content="An interactive aerial map of every stormwater retention basin in Mesa, Arizona, colored by how much plant cover each one has. Filter basins by who maintains them, by cover and by size, open a ranked list of the largest bare basins, and see which owners hold the most bare ground. Dark satellite map with glowing orange, yellow and green basins and a side panel of rankings. Also called a retention basin map, bioretention opportunity map or native planting target map.">
+<meta name="description" content="Every stormwater retention basin in Mesa, Arizona, mapped by plant cover and owner. 2,032 acres are bare ground.">
+<meta property="og:title" content="Bare basins of Mesa">
+<meta property="og:description" content="8,931 retention basins. 2,032 acres of bare ground. See where they are and who owns them.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css">
+<style>
+/* Layout idea: a full-bleed night aerial of Mesa where the basins are the only lit things; one survey-sheet panel on the left holds the count, the filters and the ranking. Single dark theme by choice. */
+:root {
+  --ground: #0b0e0b;
+  --panel: rgba(17, 21, 17, 0.92);
+  --panel-solid: #121612;
+  --ink: #e9ecdf;
+  --muted: #9aa394;
+  --rule: #2c342b;
+  --chip: #20271f;
+  --blaze: #ff7a2e;      /* bare ground */
+  --straw: #f2c14e;      /* sparse cover */
+  --leaf: #7bc67e;       /* green cover */
+  --water: #5ab4d6;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Barlow", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--ground); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--straw); outline-offset: 2px; }
+a { color: var(--straw); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+#map { position: absolute; inset: 0; background: var(--ground); }
+.maplibregl-ctrl-attrib { display: none; }
+.maplibregl-ctrl-group { background: var(--panel-solid); border: 1px solid var(--rule); box-shadow: none; }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--rule); }
+.maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1) brightness(0.85); }
+
+.place { font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(233, 236, 223, 0.62); text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
+
+/* Panel */
+#panel { position: absolute; top: 16px; left: 16px; bottom: 16px; width: 392px; display: flex; overflow-y: auto; flex-direction: column; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#head { padding: 18px 20px 14px; border-bottom: 1px solid var(--rule); }
+.eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: 44px; line-height: 0.95; letter-spacing: 0.005em; text-transform: uppercase; margin: 8px 0 10px; text-wrap: balance; }
+h1 .hot { color: var(--blaze); }
+#lede { margin: 0; color: var(--muted); font-size: 14px; }
+#lede b { color: var(--ink); font-weight: 600; }
+#tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border-bottom: 1px solid var(--rule); }
+.tile { background: var(--panel-solid); padding: 10px 12px 9px; }
+.tile .v { font-family: var(--font-mono); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 11.5px; color: var(--muted); line-height: 1.25; margin-top: 2px; }
+.tile.bare .v { color: var(--blaze); }
+
+#filters { padding: 12px 20px 12px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 10px; }
+.frow { display: flex; flex-direction: column; gap: 6px; }
+.flabel { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; font-size: 13px; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--chip); color: var(--ink); border-color: #465143; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.35; }
+.chip[aria-pressed="true"] .dot { opacity: 1; }
+.chip .ct { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
+#ownerpin { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: rgba(255, 122, 46, 0.12); border: 1px solid rgba(255, 122, 46, 0.45); border-radius: 4px; font-size: 13px; }
+#ownerpin.on { display: flex; }
+#ownerpin button { color: var(--blaze); font-weight: 600; white-space: nowrap; }
+#showing { font-size: 13px; color: var(--muted); }
+#showing b { color: var(--ink); font-weight: 600; }
+
+#tabs { display: flex; border-bottom: 1px solid var(--rule); }
+.tab { flex: 1; padding: 9px 0 8px; font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid transparent; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blaze); }
+#lists { flex: 1 0 280px; position: relative; }
+#head, #tiles, #filters, #tabs, #foot { flex: none; }
+.list { position: absolute; inset: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.list[hidden] { display: none; }
+.row { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 10px; align-items: baseline; width: 100%; text-align: left; padding: 9px 20px 9px 14px; border-bottom: 1px solid var(--rule); }
+.row:hover, .row.sel { background: rgba(255, 255, 255, 0.045); }
+.row .rk { font-family: var(--font-mono); font-size: 12px; color: var(--muted); text-align: right; }
+.row .nm { font-weight: 500; overflow-wrap: anywhere; }
+.row .big { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row .sub { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.bar { flex: 0 0 84px; height: 5px; border-radius: 3px; background: var(--leaf); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--blaze); }
+.empty { padding: 20px; color: var(--muted); font-size: 14px; }
+#foot { padding: 9px 20px 10px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+#foot button { color: var(--straw); text-decoration: underline; }
+
+/* Detail card */
+#detail { position: absolute; top: 16px; right: 16px; width: 360px; max-height: calc(100% - 32px); overflow-y: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: none; }
+#detail.on { display: block; }
+#detail img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #000; }
+#dbody { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 10px; }
+#dclose { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); font-size: 18px; line-height: 1; }
+#dtitle { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.05; text-transform: uppercase; margin: 0; padding-right: 26px; text-wrap: balance; overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #111; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; font-size: 13.5px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.cover { height: 10px; border-radius: 5px; background: var(--leaf); overflow: hidden; }
+.cover i { display: block; height: 100%; background: var(--blaze); }
+.covlab { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-flex; align-items: center; padding: 6px 11px; border: 1px solid #465143; border-radius: 4px; background: var(--chip); font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: none; }
+.btn:hover { border-color: var(--straw); }
+.btn.go { background: var(--blaze); border-color: var(--blaze); color: #1a0d04; font-weight: 600; }
+
+#tip { position: absolute; pointer-events: none; z-index: 5; padding: 5px 9px; background: #000; border: 1px solid var(--rule); border-radius: 4px; font-size: 12.5px; white-space: nowrap; display: none; }
+#legend { position: absolute; left: 424px; bottom: 16px; display: flex; gap: 14px; padding: 7px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; font-size: 12px; color: var(--muted); }
+#legend span { display: inline-flex; align-items: center; gap: 6px; }
+#legend i { width: 10px; height: 10px; border-radius: 50%; }
+#load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--ground); z-index: 20; font-family: var(--font-mono); font-size: 13px; color: var(--muted); transition: opacity 0.6s; }
+#load.done { opacity: 0; pointer-events: none; }
+
+#method { position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.6); display: none; align-items: center; justify-content: center; padding: 16px; }
+#method.on { display: flex; }
+#method div { max-width: 560px; max-height: 100%; overflow-y: auto; background: var(--panel-solid); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 24px; }
+#method h2 { font-family: var(--font-display); font-size: 26px; text-transform: uppercase; margin: 0 0 8px; }
+#method p, #method li { font-size: 14px; color: var(--ink); }
+#method ul { padding-left: 18px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 860px) {
+  #panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 54%; border-radius: 10px 10px 0 0; border-width: 1px 0 0; }
+  h1 { font-size: 32px; }
+  #head { padding: 12px 16px 10px; }
+  #filters { padding: 10px 16px; }
+  #legend { left: 8px; bottom: calc(54% + 8px); gap: 10px; }
+  #detail { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(46% - 16px); }
+  #detail img { aspect-ratio: 3 / 1; }
+  .maplibregl-ctrl-bottom-right { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map of retention basins in Mesa, Arizona"></div>
+<div id="load">Loading 8,931 basins…</div>
+<div id="tip"></div>
+
+<aside id="panel">
+  <div id="head">
+    <div class="eyebrow">Mesa, Arizona · stormwater retention basins</div>
+    <h1><span class="hot num" id="h-bare">2,032</span> acres of bare ground</h1>
+    <p id="lede">Mesa has <b id="h-n">8,931</b> retention basins. From the air, more than half of their area has no plant cover. Every one could hold native plants. This map shows where they are and who to ask.</p>
+  </div>
+  <div id="tiles">
+    <div class="tile"><div class="v" id="t-n">8,931</div><div class="l">basins on city record</div></div>
+    <div class="tile"><div class="v" id="t-a">3,649</div><div class="l">acres in total</div></div>
+    <div class="tile bare"><div class="v" id="t-p">56%</div><div class="l">of that area is bare</div></div>
+  </div>
+  <div id="filters">
+    <div class="frow">
+      <div class="flabel"><span>Maintained by</span></div>
+      <div class="chips" id="c-cat"></div>
+    </div>
+    <div class="frow">
+      <div class="flabel"><span>Plant cover seen from the air</span></div>
+      <div class="chips" id="c-cov"></div>
+    </div>
+    <div class="frow">
+      <div class="flabel"><label for="minsize">Smallest basin shown</label><span id="minlab" class="num">any size</span></div>
+      <input type="range" id="minsize" min="0" max="6" step="1" value="0">
+    </div>
+    <div id="ownerpin"><span>Only <b id="ownername"></b></span><button id="ownerclear" type="button">Show all owners</button></div>
+    <div id="showing"></div>
+  </div>
+  <div id="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-t" aria-selected="true" aria-controls="list-t" type="button">Largest bare basins</button>
+    <button class="tab" role="tab" id="tab-o" aria-selected="false" aria-controls="list-o" type="button">Who to ask</button>
+  </div>
+  <div id="lists">
+    <ol class="list" id="list-t" role="tabpanel" aria-labelledby="tab-t"></ol>
+    <ol class="list" id="list-o" role="tabpanel" aria-labelledby="tab-o" hidden></ol>
+  </div>
+  <div id="foot">Basins and maintainers: City of Mesa GIS. Owners: Maricopa County parcel records. Cover: USDA aerial imagery. <button type="button" id="openmethod">How this was measured</button></div>
+</aside>
+
+<div id="legend" aria-hidden="true">
+  <span><i style="background:var(--blaze)"></i>Bare</span>
+  <span><i style="background:var(--straw)"></i>Sparse</span>
+  <span><i style="background:var(--leaf)"></i>Green</span>
+  <span><i style="background:var(--water)"></i>Water</span>
+</div>
+
+<section id="detail" aria-live="polite">
+  <button id="dclose" type="button" aria-label="Close basin details">×</button>
+  <img id="dimg" alt="">
+  <div id="dbody"></div>
+</section>
+
+<div id="method" role="dialog" aria-modal="true" aria-labelledby="mh">
+  <div>
+    <h2 id="mh">How this was measured</h2>
+    <ul>
+      <li><b>Basins.</b> All 8,931 polygons in the City of Mesa's public Retention Basin layer, with the city's own record of who maintains each one. Downloaded December 2026.</li>
+      <li><b>Owners.</b> For basins not on a private house lot, the parcel under the basin's center was looked up in Maricopa County parcel records. House-lot basins show no owner name.</li>
+      <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos, read at about 2 meters per pixel. A pixel counts as plant cover when its vegetation index (NDVI) is 0.12 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
+      <li><b>Bare acres.</b> Basin area times the share of it without plant cover.</li>
+    </ul>
+    <p><b>What it cannot tell you.</b> Green means any live plants: turf grass, weeds or natives all read the same. Most green basins in Mesa are irrigated turf. Gravel, decomposed granite and concrete read as bare. Dormant plants can read as bare. The photo date varies by flight and may be a few years old. Nothing here was checked on the ground, so visit a basin before you make a claim about it.</p>
+    <p style="margin-bottom:0"><button class="btn" type="button" id="closemethod">Close</button></p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CATS = [
+    { k: 'city', label: 'City of Mesa' }, { k: 'hoa', label: 'HOAs' }, { k: 'school', label: 'Schools' },
+    { k: 'public', label: 'Other public' }, { k: 'private', label: 'Commercial' }, { k: 'lot', label: 'House lots' }
+  ];
+  var COV = [
+    { k: 0, label: 'Bare', color: '#ff7a2e' }, { k: 1, label: 'Sparse', color: '#f2c14e' },
+    { k: 2, label: 'Green', color: '#7bc67e' }, { k: 3, label: 'Water', color: '#5ab4d6' }
+  ];
+  var MAINT = { COM: 'City of Mesa', HOA: 'Homeowners association', POA: 'Property owners association', MSD: 'Mesa Public Schools', GSD: 'Gilbert Public Schools', DOT: 'Arizona Dept. of Transportation', MFC: 'Flood Control District of Maricopa County', MAR: 'Maricopa County', PMGAA: 'Phoenix-Mesa Gateway Airport Authority', ASLD: 'Arizona State Land Dept.', TOG: 'Town of Gilbert', SRP: 'Salt River Project', PVT: 'Private owner', None: 'Not listed', UNK: 'Not listed', PropOwner: 'The property owner' };
+  var SIZES = [0, 0.1, 0.25, 0.5, 1, 2, 5];
+  var PLACES = [['Downtown Mesa', -111.8315, 33.4152], ['Gateway Airport', -111.655, 33.3078], ['Falcon Field', -111.728, 33.4608], ['Eastmark', -111.612, 33.322], ['Las Sendas', -111.655, 33.482], ['Dobson Ranch', -111.873, 33.372]];
+  var state = { cat: {}, cov: { 0: true, 1: true, 2: true, 3: true }, min: 0, owner: -1, sel: null };
+  CATS.forEach(function (c) { state.cat[c.k] = true; });
+  var P = [], G = null, S = null, BASE = null, map = null, byId = {};
+
+  function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+  function ac(a) { return a >= 10 ? fmt(a) : a >= 1 ? a.toFixed(1) : a.toFixed(2); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function ownerOf(p) { return p.o >= 0 ? S.owners[p.o] : (p.c === 'lot' ? 'House lot' : MAINT[p.m] || 'Owner not matched'); }
+  function pass(p) { return state.cat[p.c] && state.cov[p.k] && p.a >= state.min && (state.owner < 0 || p.o === state.owner); }
+
+  Promise.all(['summary.json', 'basins.json', 'base.json'].map(function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }))
+    .then(function (r) { S = r[0]; G = r[1]; BASE = r[2]; P = G.features.map(function (f) { byId[f.properties.i] = f; return f.properties; }); start(); })
+    .catch(function () { $('load').textContent = 'The basin data did not load. Reload the page to try again.'; });
+
+  function start() {
+    buildChips(); buildOwners(); renderList(); renderShowing();
+    map = new maplibregl.Map({
+      container: 'map', attributionControl: false, minZoom: 9.3, maxZoom: 18, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      center: [-111.72, 33.405], zoom: reduce ? 10.6 : 9.6, pitch: 0, bearing: 0,
+      maxBounds: [[-112.25, 33.1], [-111.25, 33.72]],
+      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0e0b' } }] }
+    });
+    map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+    map.on('load', onLoad);
+  }
+
+  var RASTER = { 'raster-saturation': -0.35, 'raster-contrast': 0.08, 'raster-fade-duration': 250,
+    'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 0.62, 16, 0.92] };
+  var COLOR = ['match', ['get', 'k'], 0, '#ff7a2e', 1, '#f2c14e', 2, '#7bc67e', '#5ab4d6'];
+  var LIVE_IMAGERY = true; /* sharp USGS aerial tiles when zoomed in; needs a host that allows outside images */
+
+  function onLoad() {
+    map.addSource('ov', { type: 'image', url: BASE.overview.u, coordinates: BASE.overview.c });
+    map.addLayer({ id: 'ov', type: 'raster', source: 'ov', paint: RASTER });
+    if (LIVE_IMAGERY) {
+      map.addSource('live', { type: 'raster', tileSize: 512, minzoom: 15, maxzoom: 19, tiles: ['https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image'] });
+      map.addLayer({ id: 'live', type: 'raster', source: 'live', minzoom: 15, paint: RASTER });
+    }
+    var pts = { type: 'FeatureCollection', features: P.map(function (p) { return { type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: [p.x, p.y] } }; }) };
+    map.addSource('pts', { type: 'geojson', data: pts });
+    map.addSource('basins', { type: 'geojson', data: G, promoteId: 'i' });
+    map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    var fade = ['interpolate', ['linear'], ['zoom'], 13, 1, 14.6, 0];
+    map.addLayer({ id: 'glow', type: 'circle', source: 'pts', filter: ['==', ['get', 'k'], 0], paint: {
+      'circle-color': '#ff7a2e', 'circle-blur': 1,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9.5, ['+', 3, ['*', 3.2, ['sqrt', ['get', 'b']]]], 13.5, ['+', 8, ['*', 12, ['sqrt', ['get', 'b']]]]],
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.34, 13, 0.22, 14.6, 0] } });
+    map.addLayer({ id: 'dots', type: 'circle', source: 'pts', paint: {
+      'circle-color': COLOR,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9.5, ['+', 0.9, ['*', 0.9, ['sqrt', ['get', 'a']]]], 13.5, ['+', 2.4, ['*', 3.6, ['sqrt', ['get', 'a']]]]],
+      'circle-opacity': fade } });
+    map.addLayer({ id: 'fill', type: 'fill', source: 'basins', minzoom: 12, paint: {
+      'fill-color': COLOR, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.6, 0.5, 16.5, 0.2] } });
+    map.addLayer({ id: 'line', type: 'line', source: 'basins', minzoom: 12, paint: {
+      'line-color': COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 17, 2.2],
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.6, 0.95] } });
+    map.addLayer({ id: 'sel-case', type: 'line', source: 'sel', paint: { 'line-color': '#000', 'line-width': 6, 'line-opacity': 0.7 } });
+    map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', paint: { 'line-color': '#fff', 'line-width': 2.5 } });
+    PLACES.forEach(function (pl) {
+      var el = document.createElement('div'); el.className = 'place'; el.textContent = pl[0];
+      new maplibregl.Marker({ element: el }).setLngLat([pl[1], pl[2]]).addTo(map);
+    });
+    applyFilter();
+    ['dots', 'fill'].forEach(function (id) {
+      map.on('click', id, function (e) { if (e.features && e.features[0]) select(e.features[0].properties.i, false); });
+      map.on('mousemove', id, function (e) { hover(e); });
+      map.on('mouseleave', id, function () { map.getCanvas().style.cursor = ''; $('tip').style.display = 'none'; });
+    });
+    map.on('moveend', loadDetail);
+    $('load').classList.add('done');
+    intro();
+  }
+
+  function intro() {
+    var pad = window.innerWidth > 860 ? { left: 410, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: window.innerHeight * 0.5 };
+    if (reduce) { map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 0 }); return; }
+    count($('h-bare'), S.bareAcres, 2200); count($('t-n'), S.n, 1600); count($('h-n'), S.n, 1600); count($('t-a'), S.acres, 1900);
+    map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 3600, easing: function (t) { return 1 - Math.pow(1 - t, 3); } });
+  }
+  function count(el, to, ms) {
+    var t0 = performance.now();
+    (function step(now) { var t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3); el.textContent = fmt(to * e); if (t < 1) requestAnimationFrame(step); })(t0);
+  }
+
+  var loaded = {};
+  function loadDetail() {
+    if (map.getZoom() < 12.6) return;
+    var b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+    BASE.tiles.forEach(function (t, i) {
+      if (loaded[i]) return;
+      var c = t.c; if (c[1][0] < w || c[0][0] > e || c[0][1] < s || c[2][1] > n) return;
+      loaded[i] = true;
+      map.addSource('d' + i, { type: 'image', url: t.u, coordinates: c });
+      map.addLayer({ id: 'd' + i, type: 'raster', source: 'd' + i, paint: RASTER }, map.getLayer('live') ? 'live' : 'glow');
+    });
+  }
+
+  function hover(e) {
+    var f = e.features && e.features[0]; if (!f) return;
+    map.getCanvas().style.cursor = 'pointer';
+    var p = f.properties, tip = $('tip');
+    tip.innerHTML = '<b>' + esc(ownerOf(p)) + '</b> · ' + ac(p.a) + ' ac · ' + (100 - p.v) + '% bare';
+    tip.style.display = 'block';
+    var x = Math.min(e.point.x + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + 'px'; tip.style.top = (e.point.y + 14) + 'px';
+  }
+
+  function applyFilter() {
+    var cats = CATS.filter(function (c) { return state.cat[c.k]; }).map(function (c) { return c.k; });
+    var covs = COV.filter(function (c) { return state.cov[c.k]; }).map(function (c) { return c.k; });
+    var f = ['all', ['in', ['get', 'c'], ['literal', cats]], ['in', ['get', 'k'], ['literal', covs]], ['>=', ['get', 'a'], state.min]];
+    if (state.owner >= 0) f.push(['==', ['get', 'o'], state.owner]);
+    if (!map || !map.getLayer('dots')) return;
+    map.setFilter('dots', f); map.setFilter('fill', f); map.setFilter('line', f);
+    map.setFilter('glow', f.concat([['==', ['get', 'k'], 0]]));
+  }
+  function refresh() { applyFilter(); renderList(); renderShowing(); }
+
+  function buildChips() {
+    var cc = $('c-cat'), cv = $('c-cov');
+    CATS.forEach(function (c) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = 'cat-' + c.k; b.setAttribute('aria-pressed', 'true');
+      b.innerHTML = esc(c.label) + ' <span class="ct">' + fmt(S.byCat[c.k].n) + '</span>';
+      b.addEventListener('click', function () { state.cat[c.k] = !state.cat[c.k]; b.setAttribute('aria-pressed', state.cat[c.k]); refresh(); });
+      cc.appendChild(b);
+    });
+    COV.forEach(function (c) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = 'cov-' + c.k; b.setAttribute('aria-pressed', 'true');
+      b.innerHTML = '<span class="dot" style="color:' + c.color + '"></span>' + c.label + ' <span class="ct">' + fmt(S.byClass[c.k].n) + '</span>';
+      b.addEventListener('click', function () { state.cov[c.k] = !state.cov[c.k]; b.setAttribute('aria-pressed', state.cov[c.k]); refresh(); });
+      cv.appendChild(b);
+    });
+    $('minsize').addEventListener('input', function () { state.min = SIZES[+this.value]; $('minlab').textContent = state.min ? state.min + ' acre' + (state.min === 1 ? '' : 's') + ' and up' : 'any size'; refresh(); });
+    $('ownerclear').addEventListener('click', function () { setOwner(-1); });
+    $('tab-t').addEventListener('click', function () { tab('t'); }); $('tab-o').addEventListener('click', function () { tab('o'); });
+    $('dclose').addEventListener('click', function () { select(null); });
+    $('openmethod').addEventListener('click', function () { $('method').classList.add('on'); $('closemethod').focus(); });
+    $('closemethod').addEventListener('click', function () { $('method').classList.remove('on'); });
+    $('method').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('on'); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('method').classList.remove('on'); } });
+    $('t-p').textContent = Math.round(100 * S.bareAcres / S.acres) + '%';
+  }
+  function tab(w) {
+    $('tab-t').setAttribute('aria-selected', w === 't'); $('tab-o').setAttribute('aria-selected', w === 'o');
+    $('list-t').hidden = w !== 't'; $('list-o').hidden = w !== 'o';
+  }
+
+  function renderShowing() {
+    var n = 0, a = 0, b = 0;
+    for (var i = 0; i < P.length; i++) { var p = P[i]; if (pass(p)) { n++; a += p.a; b += p.b; } }
+    $('showing').innerHTML = 'Showing <b>' + fmt(n) + '</b> basins · <b>' + fmt(a) + '</b> acres · <b>' + fmt(b) + '</b> bare';
+  }
+  function renderList() {
+    var rows = P.filter(pass).sort(function (x, y) { return y.b - x.b; }).slice(0, 100), el = $('list-t');
+    if (!rows.length) { el.innerHTML = '<li class="empty">No basins match these filters. Turn a filter back on to see basins again.</li>'; return; }
+    el.innerHTML = rows.map(function (p, i) {
+      return '<li><button type="button" class="row' + (state.sel === p.i ? ' sel' : '') + '" data-i="' + p.i + '"><span class="rk">' + (i + 1) + '</span><span class="nm">' + esc(ownerOf(p)) + '</span><span class="big">' + ac(p.b) + ' ac bare</span>' +
+        '<span class="sub"><span class="bar" title="' + (100 - p.v) + '% bare"><i style="width:' + (100 - p.v) + '%"></i></span><span>' + ac(p.a) + ' ac basin' + (p.ad ? ' · ' + esc(p.ad) : '') + '</span></span></button></li>';
+    }).join('');
+  }
+  $('list-t').addEventListener('click', function (e) { var b = e.target.closest('.row'); if (b) select(+b.dataset.i, true); });
+
+  function buildOwners() {
+    var max = S.top[0].b;
+    $('list-o').innerHTML = S.top.map(function (t, i) {
+      return '<li><button type="button" class="row" data-o="' + t.o + '"><span class="rk">' + (i + 1) + '</span><span class="nm">' + esc(S.owners[t.o]) + '</span><span class="big">' + ac(t.b) + ' ac bare</span>' +
+        '<span class="sub"><span class="bar" style="background:var(--rule)"><i style="width:' + Math.max(2, 100 * t.b / max) + '%"></i></span><span>' + fmt(t.n) + (t.n === 1 ? ' basin' : ' basins') + ' · ' + ac(t.a) + ' ac in all</span></span></button></li>';
+    }).join('');
+    $('list-o').addEventListener('click', function (e) { var b = e.target.closest('.row'); if (b) setOwner(+b.dataset.o); });
+  }
+  function setOwner(o) {
+    state.owner = o;
+    $('ownerpin').classList.toggle('on', o >= 0);
+    if (o >= 0) {
+      $('ownername').textContent = S.owners[o];
+      CATS.forEach(function (c) { state.cat[c.k] = true; $('cat-' + c.k).setAttribute('aria-pressed', 'true'); });
+      var w = 180, e = -180, s = 90, n = -90, k = 0;
+      P.forEach(function (p) { if (p.o === o) { k++; w = Math.min(w, p.x); e = Math.max(e, p.x); s = Math.min(s, p.y); n = Math.max(n, p.y); } });
+      if (k && map) map.fitBounds([[w, s], [e, n]], { padding: pads(60), maxZoom: 15.5, duration: reduce ? 0 : 1400 });
+      tab('t');
+    }
+    refresh();
+  }
+  function pads(x) { return window.innerWidth > 860 ? { left: 410 + x, right: (state.sel ? 380 : 0) + x, top: x, bottom: x } : { left: x, right: x, top: x, bottom: window.innerHeight * 0.54 + x }; }
+
+  function select(id, fly) {
+    if (!map || !map.getSource('sel')) return;
+    state.sel = id;
+    var d = $('detail');
+    if (id == null || !byId[id]) { d.classList.remove('on'); if (map) map.getSource('sel').setData({ type: 'FeatureCollection', features: [] }); renderList(); return; }
+    var f = byId[id], p = f.properties;
+    map.getSource('sel').setData(f);
+    var img = $('dimg');
+    if (p.t) { img.style.display = 'block'; img.src = 'thumbs/' + p.i + '.jpg'; img.alt = 'Aerial photo of basin ' + p.f + ' with its boundary outlined'; }
+    else { img.style.display = 'none'; img.removeAttribute('src'); }
+    var cov = COV[p.k], same = p.o >= 0 ? P.filter(function (q) { return q.o === p.o; }).length : 0;
+    var facts = [['Size', ac(p.a) + ' acres'], ['Bare ground', p.k === 3 ? 'Holds water' : ac(p.b) + ' acres'], ['Maintained by', MAINT[p.m] || p.m]];
+    if (p.c !== 'lot') facts.push(['Parcel owner', p.o >= 0 ? S.owners[p.o] : 'No parcel match']);
+    if (p.ad) facts.push(['Parcel address', p.ad]);
+    if (p.ap) facts.push(['Parcel number', p.ap]);
+    if (p.ls) facts.push(['City last serviced', p.ls]);
+    facts.push(['City facility ID', p.f]);
+    if (p.r) facts.push(['Rank by bare acres', '#' + p.r + ' of ' + fmt(S.nonLot) + ' non-house-lot basins']);
+    var summary = ownerOf(p) + ' basin ' + p.f + ': ' + ac(p.a) + ' acres, ' + (100 - p.v) + '% bare' + (p.ad ? ', ' + p.ad + ', Mesa AZ' : '') + ' (' + p.y + ', ' + p.x + ')';
+    $('dbody').innerHTML =
+      '<h2 id="dtitle">' + esc(ownerOf(p)) + '</h2>' +
+      '<div><span class="pill" style="background:' + cov.color + '">' + cov.label + (p.k === 3 ? '' : ' · ' + p.v + '% plant cover') + '</span></div>' +
+      (p.k === 3 ? '' : '<div><div class="cover"><i style="width:' + (100 - p.v) + '%"></i></div><div class="covlab"><span>' + (100 - p.v) + '% bare</span><span>' + p.v + '% plants</span></div></div>') +
+      '<dl class="facts">' + facts.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      '<div class="acts">' +
+        '<a class="btn go" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=' + p.y + ',' + p.x + '&zoom=19&basemap=satellite">Open in Google Maps</a>' +
+        (p.ap ? '<a class="btn" target="_blank" rel="noopener" href="https://mcassessor.maricopa.gov/mcs/?q=' + encodeURIComponent(p.ap) + '">County parcel record</a>' : '') +
+        (same > 1 ? '<button class="btn" type="button" id="d-owner">All ' + fmt(same) + ' basins of this owner</button>' : '') +
+        '<button class="btn" type="button" id="d-copy">Copy summary</button>' +
+      '</div>';
+    var ob = $('d-owner'); if (ob) ob.addEventListener('click', function () { setOwner(p.o); });
+    $('d-copy').addEventListener('click', function () {
+      var b = this;
+      try { navigator.clipboard.writeText(summary).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Copy blocked here'; }); } catch (err) { b.textContent = 'Copy blocked here'; }
+    });
+    d.classList.add('on'); d.scrollTop = 0;
+    renderList();
+    if (fly || map.getZoom() < 13) {
+      var z = Math.max(14.2, Math.min(17.2, 17.4 - Math.log2(Math.max(0.4, Math.sqrt(p.a)) * 2.2)));
+      map.flyTo({ center: [p.x, p.y], zoom: z, padding: pads(0), duration: reduce ? 0 : 2200, essential: false });
+    }
+  }
+})();
+</script>
+</body>
+</html>

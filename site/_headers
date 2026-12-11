@@ -1,0 +1,6 @@
+/base/*
+  Cache-Control: public, max-age=2592000
+/thumbs/*
+  Cache-Control: public, max-age=2592000
+/*.json
+  Cache-Control: public, max-age=3600
