@@ -98,6 +98,10 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
 .row .sub { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .bar { flex: 0 0 84px; height: 5px; border-radius: 3px; background: var(--leaf); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--blaze); }
+.tab { font-size: 15px; letter-spacing: 0.05em; }
+#fav-n { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0; }
+.favbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+.btn.saved { border-color: var(--blaze); color: var(--blaze); }
 .empty { padding: 20px; color: var(--muted); font-size: 14px; }
 #foot { padding: 9px 20px 10px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 #foot button { color: var(--straw); text-decoration: underline; }
@@ -186,12 +190,14 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <div id="find-msg" role="status"></div>
   </form>
   <div id="tabs" role="tablist">
-    <button class="tab" role="tab" id="tab-t" aria-selected="true" aria-controls="list-t" type="button">Largest bare basins</button>
+    <button class="tab" role="tab" id="tab-t" aria-selected="true" aria-controls="list-t" type="button">Largest bare</button>
     <button class="tab" role="tab" id="tab-o" aria-selected="false" aria-controls="list-o" type="button">Who to ask</button>
+    <button class="tab" role="tab" id="tab-f" aria-selected="false" aria-controls="list-f" type="button">Saved <span id="fav-n"></span></button>
   </div>
   <div id="lists">
     <ol class="list" id="list-t" role="tabpanel" aria-labelledby="tab-t"></ol>
     <ol class="list" id="list-o" role="tabpanel" aria-labelledby="tab-o" hidden></ol>
+    <ol class="list" id="list-f" role="tabpanel" aria-labelledby="tab-f" hidden></ol>
   </div>
   <div id="foot">Basins and maintainers: City of Mesa GIS. Owners: Maricopa County parcel records. Cover: USDA aerial imagery. <button type="button" id="openmethod">How this was measured</button></div>
 </aside>
@@ -375,7 +381,8 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     });
     $('minsize').addEventListener('input', function () { state.min = SIZES[+this.value]; $('minlab').textContent = state.min ? state.min + ' acre' + (state.min === 1 ? '' : 's') + ' and up' : 'any size'; refresh(); });
     $('ownerclear').addEventListener('click', function () { setOwner(-1); });
-    $('tab-t').addEventListener('click', function () { tab('t'); }); $('tab-o').addEventListener('click', function () { tab('o'); });
+    $('tab-t').addEventListener('click', function () { tab('t'); }); $('tab-o').addEventListener('click', function () { tab('o'); }); $('tab-f').addEventListener('click', function () { tab('f'); });
+    renderFavs();
     $('dclose').addEventListener('click', function () { select(null); });
     $('openmethod').addEventListener('click', function () { $('method').classList.add('on'); $('closemethod').focus(); });
     $('closemethod').addEventListener('click', function () { $('method').classList.remove('on'); });
@@ -383,8 +390,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('method').classList.remove('on'); } });
   }
   function tab(w) {
-    $('tab-t').setAttribute('aria-selected', w === 't'); $('tab-o').setAttribute('aria-selected', w === 'o');
-    $('list-t').hidden = w !== 't'; $('list-o').hidden = w !== 'o';
+    ['t', 'o', 'f'].forEach(function (k) { $('tab-' + k).setAttribute('aria-selected', w === k); $('list-' + k).hidden = w !== k; });
   }
 
   function renderShowing() {
@@ -403,6 +409,38 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     }).join('');
   }
   $('list-t').addEventListener('click', function (e) { var b = e.target.closest('.row'); if (b) select(+b.dataset.i, true); });
+
+  /* Saved basins: kept in this browser only, keyed by city facility ID */
+  var FKEY = 'mesa-basins-saved', favs = [];
+  try { favs = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (!Array.isArray(favs)) favs = []; } catch (err) { favs = []; }
+  function isFav(p) { return favs.indexOf(p.f) >= 0; }
+  function toggleFav(p) {
+    var k = favs.indexOf(p.f);
+    if (k >= 0) favs.splice(k, 1); else favs.push(p.f);
+    try { localStorage.setItem(FKEY, JSON.stringify(favs)); } catch (err) { /* storage blocked: the list lasts until the page closes */ }
+    renderFavs();
+  }
+  function line(p) { return ownerOf(p) + ' basin ' + p.f + ': ' + ac(p.a) + ' acres, ' + (100 - p.v) + '% bare' + (p.ad ? ', ' + p.ad + ', Mesa AZ' : '') + ' (' + p.y + ', ' + p.x + ')'; }
+  function renderFavs() {
+    var el = $('list-f'), rows = favs.map(findBasin).filter(Boolean);
+    $('fav-n').textContent = rows.length ? '(' + rows.length + ')' : '';
+    if (!rows.length) { el.innerHTML = '<li class="empty">No saved basins yet. Open a basin and choose Save to keep it here. The list is stored in this browser only.</li>'; return; }
+    var a = 0, b = 0; rows.forEach(function (p) { a += p.a; b += p.b; });
+    el.innerHTML = '<li class="favbar"><span>' + rows.length + (rows.length === 1 ? ' basin' : ' basins') + ' · ' + ac(a) + ' ac · ' + ac(b) + ' ac bare</span><button class="btn" type="button" id="fav-copy">Copy list</button></li>' +
+      rows.map(function (p) {
+        return '<li><button type="button" class="row' + (state.sel === p.i ? ' sel' : '') + '" data-i="' + p.i + '"><span class="rk">★</span><span class="nm">' + esc(ownerOf(p)) + '</span><span class="big">' + ac(p.b) + ' ac bare</span>' +
+          '<span class="sub"><span class="bar" title="' + (100 - p.v) + '% bare"><i style="width:' + (100 - p.v) + '%"></i></span><span>' + esc(p.f) + ' · ' + ac(p.a) + ' ac basin' + (p.ad ? ' · ' + esc(p.ad) : '') + '</span></span></button></li>';
+      }).join('');
+  }
+  $('list-f').addEventListener('click', function (e) {
+    var c = e.target.closest('#fav-copy');
+    if (c) {
+      var text = favs.map(findBasin).filter(Boolean).map(line).join('\n');
+      try { navigator.clipboard.writeText(text).then(function () { c.textContent = 'Copied'; }, function () { c.textContent = 'Copy blocked here'; }); } catch (err) { c.textContent = 'Copy blocked here'; }
+      return;
+    }
+    var b = e.target.closest('.row'); if (b) select(+b.dataset.i, true);
+  });
 
   function buildOwners() {
     var max = S.top[0].b;
@@ -446,7 +484,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     if (!map || !map.getSource('sel')) return;
     state.sel = id;
     var d = $('detail');
-    if (id == null || !byId[id]) { d.classList.remove('on'); if (map) map.getSource('sel').setData({ type: 'FeatureCollection', features: [] }); renderList(); return; }
+    if (id == null || !byId[id]) { d.classList.remove('on'); if (map) map.getSource('sel').setData({ type: 'FeatureCollection', features: [] }); renderList(); renderFavs(); return; }
     var f = byId[id], p = f.properties;
     map.getSource('sel').setData(f);
     var img = $('dimg');
@@ -460,7 +498,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     if (p.ls) facts.push(['City last serviced', p.ls]);
     facts.push(['City facility ID', p.f]);
     if (p.r) facts.push(['Rank by bare acres', '#' + p.r + ' of ' + fmt(S.nonLot) + ' non-house-lot basins']);
-    var summary = ownerOf(p) + ' basin ' + p.f + ': ' + ac(p.a) + ' acres, ' + (100 - p.v) + '% bare' + (p.ad ? ', ' + p.ad + ', Mesa AZ' : '') + ' (' + p.y + ', ' + p.x + ')';
+    var summary = line(p);
     $('dbody').innerHTML =
       '<h2 id="dtitle">' + esc(ownerOf(p)) + '</h2>' +
       '<div><span class="pill" style="background:' + cov.color + '">' + cov.label + (p.k === 3 ? '' : ' · ' + p.v + '% plant cover') + '</span></div>' +
@@ -470,15 +508,17 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
         '<a class="btn go" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=' + p.y + ',' + p.x + '&zoom=19&basemap=satellite">Open in Google Maps</a>' +
         (p.ap ? '<a class="btn" target="_blank" rel="noopener" href="https://mcassessor.maricopa.gov/mcs/?q=' + encodeURIComponent(p.ap) + '">County parcel record</a>' : '') +
         (same > 1 ? '<button class="btn" type="button" id="d-owner">All ' + fmt(same) + ' basins of this owner</button>' : '') +
+        '<button class="btn' + (isFav(p) ? ' saved' : '') + '" type="button" id="d-fav" aria-pressed="' + isFav(p) + '">' + (isFav(p) ? '★ Saved' : '☆ Save') + '</button>' +
         '<button class="btn" type="button" id="d-copy">Copy summary</button>' +
       '</div>';
     var ob = $('d-owner'); if (ob) ob.addEventListener('click', function () { setOwner(p.o); });
+    $('d-fav').addEventListener('click', function () { toggleFav(p); var on = isFav(p); this.classList.toggle('saved', on); this.setAttribute('aria-pressed', on); this.textContent = on ? '★ Saved' : '☆ Save'; });
     $('d-copy').addEventListener('click', function () {
       var b = this;
       try { navigator.clipboard.writeText(summary).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Copy blocked here'; }); } catch (err) { b.textContent = 'Copy blocked here'; }
     });
     d.classList.add('on'); d.scrollTop = 0;
-    renderList();
+    renderList(); renderFavs();
     if (fly || map.getZoom() < 13) {
       var z = Math.max(14.2, Math.min(17.2, 17.4 - Math.log2(Math.max(0.4, Math.sqrt(p.a)) * 2.2)));
       map.flyTo({ center: [p.x, p.y], zoom: z, padding: pads(0), duration: reduce ? 0 : 2200, essential: false });
