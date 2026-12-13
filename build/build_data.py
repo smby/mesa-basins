@@ -47,10 +47,22 @@ for f in d["features"]:
     if not zz: continue
     code=p["swRETENTION_MAINTBY"] or "None"; cat=CAT.get(code,"private")
     acres=p["SHAPE_Area"]/43560
+    if cat=="lot" and acres>=0.25:
+        # too large for a house lot: categorize by the parcel owner instead
+        u=((own.get(str(oid)) or {}).get("OWNER_NAME") or "").upper()
+        if "MESA CITY OF" in u: cat="city"
+        elif "SCHOOL" in u or "INSTITUTE OF TECHNOLOGY" in u or "COLLEGE" in u: cat="school"
+        elif re.search(r"ASSOC|\bHOA\b|\bASSN\b|HOMEOWNERS",u): cat="hoa"
+        elif re.search(r"AIRPORT AUTH|FLOOD CONTROL|MARICOPA COUNTY|ARIZONA STATE|STATE OF ARIZONA|UNITED STATES|TOWN OF|CITY OF|SALT RIVER PROJECT",u): cat="public"
+        else: cat="private"
     veg=zz["veg"]; water=zz["ndvi"]<-0.04
     k=3 if water else (0 if veg<0.20 else 1 if veg<0.55 else 2)
     bare=0 if water else acres*(1-veg)
     o=own.get(str(oid)) or {}
+    if "approx" in o:  # fallback match from the basin outline, not its center
+        pub=code in("COM","MSD","GSD","DOT","MFC","MAR","PMGAA","ASLD","TOG","SRP")
+        ok=(o.get("ACRES_US") or 0)>=0.5*acres and (not o["approx"] or re.search(r"ASSOC|HOA|ASSN|HOMEOWNERS",o.get("OWNER_NAME","").upper()))
+        if pub or not ok: o={}
     name=clean(o.get("OWNER_NAME")) if cat!="lot" else None
     if name is None and cat!="lot": name=MAINT[code] if code in("COM","MSD","GSD","DOT","MFC","MAR","PMGAA","ASLD","TOG","SRP") else None
     oi=-1

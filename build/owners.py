@@ -5,7 +5,11 @@ U="https://azwatermaps.azwater.gov/arcgis/rest/services/General/Parcels/MapServe
 def cen(g):
     ring=g["coordinates"][0] if g["type"]=="Polygon" else max((p[0] for p in g["coordinates"]),key=len)
     return sum(c[0] for c in ring)/len(ring), sum(c[1] for c in ring)/len(ring)
-todo=[f for f in d["features"] if f["geometry"] and f["properties"]["swRETENTION_MAINTBY"]!="PropOwner" and f["properties"]["SHAPE_Area"]>=4000]
+import os
+prev=json.load(open("data/owners.json")) if os.path.exists("data/owners.json") else {}
+# PropOwner basins are mostly house lots; those of a quarter acre or more are looked up too
+def want(p): return p["SHAPE_Area"]>=(10890 if p["swRETENTION_MAINTBY"]=="PropOwner" else 4000)
+todo=[f for f in d["features"] if f["geometry"] and want(f["properties"]) and str(f["properties"]["OBJECTID"]) not in prev]
 print(len(todo),file=sys.stderr)
 def q(f):
     lon,lat=cen(f["geometry"])
@@ -17,5 +21,6 @@ def q(f):
         except Exception as e: err=e
     return f["properties"]["OBJECTID"], {"error":str(err)}
 with ThreadPoolExecutor(8) as ex: res=dict(ex.map(q,todo))
+res={**prev,**{str(k):v for k,v in res.items()}}
 json.dump(res,open("data/owners.json","w"))
 print(sum(1 for v in res.values() if v and "OWNER_NAME" in v),"with owner of",len(res))

@@ -203,7 +203,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <h2 id="mh">How this was measured</h2>
     <ul>
       <li><b>Basins.</b> All 8,931 polygons in the City of Mesa's public Retention Basin layer, with the city's own record of who maintains each one. Downloaded December 2026.</li>
-      <li><b>Owners.</b> For basins not on a private house lot, the parcel under the basin's center was looked up in Maricopa County parcel records. House-lot basins show no owner name.</li>
+      <li><b>Owners.</b> For every basin the city does not code as property-owner maintained, and for property-owner basins of a quarter acre or more, the parcel under the basin's center was looked up in Maricopa County parcel records. Smaller property-owner basins are shown as house lots with no owner name.</li>
       <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos, read at about 2 meters per pixel. A pixel counts as plant cover when its vegetation index (NDVI) is 0.12 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
       <li><b>Bare acres.</b> Basin area times the share of it without plant cover.</li>
     </ul>
@@ -219,7 +219,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var CATS = [
     { k: 'city', label: 'City of Mesa' }, { k: 'hoa', label: 'HOAs' }, { k: 'school', label: 'Schools' },
-    { k: 'public', label: 'Other public' }, { k: 'private', label: 'Commercial' }, { k: 'lot', label: 'House lots' }
+    { k: 'public', label: 'Other public' }, { k: 'private', label: 'Private land' }, { k: 'lot', label: 'House lots' }
   ];
   var COV = [
     { k: 0, label: 'Bare', color: '#ff7a2e' }, { k: 1, label: 'Sparse', color: '#f2c14e' },
@@ -235,7 +235,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
   function ac(a) { return a >= 10 ? fmt(a) : a >= 1 ? a.toFixed(1) : a.toFixed(2); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function ownerOf(p) { return p.o >= 0 ? S.owners[p.o] : (p.c === 'lot' ? 'House lot' : MAINT[p.m] || 'Owner not matched'); }
+  function ownerOf(p) { return p.o >= 0 ? S.owners[p.o] : (p.c === 'lot' ? 'House lot' : (p.m === 'PropOwner' ? 'Owner not in parcel records' : MAINT[p.m] || 'Owner not matched')); }
   function pass(p) { return state.cat[p.c] && state.cov[p.k] && p.a >= state.min && (state.owner < 0 || p.o === state.owner); }
 
   Promise.all(['summary.json', 'basins.json', 'base.json'].map(function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }))
