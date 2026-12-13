@@ -75,6 +75,12 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
 #ownerpin.on { display: flex; }
 #ownerpin button { color: var(--blaze); font-weight: 600; white-space: nowrap; }
 #showing { font-size: 13px; color: var(--muted); }
+#find { display: grid; gap: 5px; }
+#find label { font-size: 12px; color: var(--muted); }
+#find .findrow { display: flex; gap: 6px; }
+#find input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 13px; }
+#find input:focus-visible { outline: 2px solid var(--blaze); outline-offset: 1px; }
+#find-msg { font-size: 12px; color: var(--muted); min-height: 1em; }
 #showing b { color: var(--ink); font-weight: 600; }
 
 #tabs { display: flex; border-bottom: 1px solid var(--rule); }
@@ -174,6 +180,11 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <div id="ownerpin"><span>Only <b id="ownername"></b></span><button id="ownerclear" type="button">Show all owners</button></div>
     <div id="showing"></div>
   </div>
+  <form id="find" role="search">
+    <label for="find-q">Find a basin by city facility ID</label>
+    <div class="findrow"><input id="find-q" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="SWRB3758 or 3758"><button class="btn" type="submit">Find</button></div>
+    <div id="find-msg" role="status"></div>
+  </form>
   <div id="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-t" aria-selected="true" aria-controls="list-t" type="button">Largest bare basins</button>
     <button class="tab" role="tab" id="tab-o" aria-selected="false" aria-controls="list-o" type="button">Who to ask</button>
@@ -416,6 +427,21 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   }
   function pads(x) { return window.innerWidth > 860 ? { left: 410 + x, right: (state.sel ? 380 : 0) + x, top: x, bottom: x } : { left: x, right: x, top: x, bottom: window.innerHeight * 0.54 + x }; }
 
+  var byFac = null;
+  function findBasin(q) {
+    if (!byFac) { byFac = {}; P.forEach(function (p) { if (p.f) byFac[p.f.toUpperCase()] = p; }); }
+    q = String(q || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!q) return null;
+    return byFac[q] || byFac['SWRB' + q.replace(/^[A-Z]+/, '')] || null;
+  }
+  $('find').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = $('find-q').value, p = findBasin(q), m = $('find-msg');
+    if (!q.trim()) { m.textContent = ''; return; }
+    if (!p) { m.textContent = 'No basin with ID "' + q.trim() + '".'; return; }
+    m.textContent = 'Showing ' + p.f + '.';
+    select(p.i, true);
+  });
   function select(id, fly) {
     if (!map || !map.getSource('sel')) return;
     state.sel = id;
