@@ -249,7 +249,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       <li><b>Basins.</b> All 8,931 polygons in the City of Mesa's public Retention Basin layer, with the city's own record of who maintains each one. Downloaded December 2026.</li>
       <li><b>Owners.</b> For every basin the city does not code as property-owner maintained, and for property-owner basins of a quarter acre or more, the parcel under the basin's center was looked up in Maricopa County parcel records. Smaller property-owner basins are shown as house lots with no owner name.</li>
       <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos flown on June 7, 2025, read at about 2 meters per pixel. June is the dry season before the monsoon, so annual grass and weeds have dried out and what reads green is trees, shrubs or irrigated turf. A pixel counts as plant cover when its vegetation index (NDVI) is 0.06 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
-      <li><b>Seasonal green.</b> Each basin was also measured on the September 15, 2023 photo, taken just after the monsoon. Where that reading is much higher than June's, the basin's card says so.</li>
+      <li><b>Seasonal green.</b> Each basin was also measured on the September 15, 2023 photo, taken just after the monsoon. Where that reading is much higher than June's, the basin's card says so, unless the basin has the satellite chart below, which answers the same question from eight years of data.</li>
       <li><b>Greenness by month.</b> For the 1,420 basins of half an acre or more that hold at least 12 whole satellite pixels, the card has a chart of monthly NDVI from the Sentinel-2 satellites, January 2019 to now. Each month is the median of up to four clear dates, with cloud and shadow removed, averaged over the 10 meter pixels that lie fully inside the outline. Under the chart is the rise after the monsoon: the typical greenest month of August to October minus the typical May and June. A basin that is low in May and June and rises after rain has seasonal growth, mostly annual grass and weeds. A basin that stays up in May and June has cover that lasts. This number does not change the bare, sparse and green classes or the rankings.</li>
       <li><b>Photo years.</b> When zoomed in, a control on the map swaps the aerial photo for another year: 2010, 2013, 2015, 2017, 2019, 2021, 2023 or 2025, each shown with the dates it was flown. The outlines, colors and cover numbers stay those of June 2025.</li>
       <li><b>Left out.</b> 167 basins (232 acres) are hidden and not counted because they cannot be planted: they lie on a golf course, airport land, a sports field or a cemetery, by OpenStreetMap outlines and parcel owner names. A switch above the lists shows them.</li>
@@ -568,6 +568,8 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       var el = $('d-chart'); if (!el || state.sel !== p.i) return;
       var H3 = '<h3>Greenness by month, from satellite</h3>', b = D.b[p.i];
       if (!b) { el.innerHTML = H3 + '<p>This basin is too small for the satellite series. The satellite sees 10 meter squares, and a basin needs to be at least ' + D.minAcres + ' acre with ' + D.minPix + ' whole squares inside its outline.</p>'; return; }
+      /* the satellite series replaces the two-photo seasonal note where a basin has one */
+      Array.prototype.forEach.call(document.querySelectorAll('#dbody .twophoto'), function (x) { x.parentNode.removeChild(x); });
       el.innerHTML = H3 + chartSvg(D, b) + seasonText(b) +
         '<p>Line: monthly vegetation index (NDVI) from Sentinel-2, averaged over the ' + b.n + ' satellite pixels that lie fully inside the outline. Bare ground reads about 0.08 to 0.15, full turf 0.5 and up. Shaded: August to October, after monsoon rain. Winter rain can bring a second rise in February and March.</p>';
     }).catch(function () { var el = $('d-chart'); if (el && state.sel === p.i) el.innerHTML = '<h3>Greenness by month, from satellite</h3><p>The satellite series did not load. Close and reopen this basin to try again.</p>'; });
@@ -634,7 +636,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     if (p.ad) facts.push(['Parcel address', p.ad]);
     if (p.ap) facts.push(['Parcel number', p.ap]);
     if (p.ls) facts.push(['City last serviced', p.ls]);
-    if (p.g != null && p.g - p.v >= 15) facts.push(['Seasonal green', p.g + '% cover in Sept 2023, after the monsoon. The difference is mostly annual grass or weeds that dry out.']);
+    if (p.g != null && p.g - p.v >= 15) facts.push(['Seasonal green', p.g + '% cover in Sept 2023, after the monsoon. The difference is mostly annual grass or weeds that dry out.', 'twophoto']);
     facts.push(['City facility ID', p.f]);
     if (p.r) facts.push(['Rank by bare acres', '#' + p.r + ' of ' + fmt(S.nonLot) + ' non-house-lot basins']);
     var summary = line(p);
@@ -643,7 +645,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       '<div><span class="pill" style="background:' + cov.color + '">' + cov.label + (p.k === 3 ? '' : ' · ' + p.v + '% plant cover, June 2025') + '</span></div>' +
       (p.k === 3 ? '' : '<div><div class="cover"><i style="width:' + (100 - p.v) + '%"></i></div><div class="covlab"><span>' + (100 - p.v) + '% bare</span><span>' + p.v + '% plants</span></div></div>') +
       (p.u ? '<div class="warn">Not a planting candidate: this basin is ' + UNFIT[p.u] + '. It is left out of the totals and rankings.</div>' : '') +
-      '<dl class="facts">' + facts.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      '<dl class="facts">' + facts.map(function (r) { var c = r[2] ? ' class="' + r[2] + '"' : ''; return '<dt' + c + '>' + r[0] + '</dt><dd' + c + '>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
       '<div class="chart" id="d-chart"><h3>Greenness by month, from satellite</h3><p>Loading the satellite series.</p></div>' +
       '<div class="acts">' +
         '<a class="btn go" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=' + p.y + ',' + p.x + '&zoom=19&basemap=satellite">Open in Google Maps</a>' +
