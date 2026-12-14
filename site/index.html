@@ -133,6 +133,20 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
 #legend { position: absolute; left: 424px; bottom: 16px; display: flex; gap: 14px; padding: 7px 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; font-size: 12px; color: var(--muted); }
 #legend span { display: inline-flex; align-items: center; gap: 6px; }
 #legend i { width: 10px; height: 10px; border-radius: 50%; }
+#years { position: absolute; left: 424px; top: 16px; max-width: 300px; padding: 7px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; font-size: 12px; color: var(--muted); display: none; }
+#years.on { display: block; }
+#years .ys { display: none; align-items: center; gap: 8px; margin-bottom: 5px; }
+#years.pick .ys { display: flex; }
+#years label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+#years select { font-family: var(--font-mono); font-size: 13px; color: var(--ink); background: var(--chip); border: 1px solid #465143; border-radius: 4px; padding: 2px 4px; }
+#year-msg { line-height: 1.35; }
+#year-msg b { color: var(--ink); font-weight: 600; }
+.chart { border-top: 1px solid var(--rule); padding-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.chart h3 { margin: 0 0 4px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.chart svg { display: block; width: 100%; height: auto; margin: 2px 0 4px; }
+.chart svg text { font-family: var(--font-mono); font-size: 9.5px; fill: var(--muted); }
+.chart p { margin: 4px 0 0; }
+.chart p b { color: var(--ink); font-weight: 600; }
 #load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--ground); z-index: 20; font-family: var(--font-mono); font-size: 13px; color: var(--muted); transition: opacity 0.6s; }
 #load.done { opacity: 0; pointer-events: none; }
 
@@ -149,6 +163,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   #head { padding: 12px 16px 10px; }
   #filters { padding: 10px 16px; }
   #legend { left: 8px; bottom: calc(54% + 8px); gap: 10px; }
+  #years { left: 8px; top: auto; bottom: calc(54% + 44px); max-width: calc(100% - 16px); }
   #detail { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(46% - 16px); }
   #detail img { aspect-ratio: 3 / 1; }
   .maplibregl-ctrl-bottom-right { display: none; }
@@ -206,7 +221,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <ol class="list" id="list-o" role="tabpanel" aria-labelledby="tab-o" hidden></ol>
     <ol class="list" id="list-f" role="tabpanel" aria-labelledby="tab-f" hidden></ol>
   </div>
-  <div id="foot">Basins and maintainers: City of Mesa GIS. Owners: Maricopa County parcel records. Cover: USDA aerial imagery. <button type="button" id="openmethod">How this was measured</button></div>
+  <div id="foot">Basins and maintainers: City of Mesa GIS. Owners: Maricopa County parcel records. Cover: USDA aerial imagery. Monthly greenness: Sentinel-2. <button type="button" id="openmethod">How this was measured</button></div>
 </aside>
 
 <div id="legend" aria-hidden="true">
@@ -214,6 +229,11 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   <span><i style="background:var(--straw)"></i>Sparse</span>
   <span><i style="background:var(--leaf)"></i>Green</span>
   <span><i style="background:var(--water)"></i>Water</span>
+</div>
+
+<div id="years">
+  <div class="ys"><label for="year-sel">Aerial photo year</label><select id="year-sel"></select></div>
+  <div id="year-msg" role="status"></div>
 </div>
 
 <section id="detail" aria-live="polite">
@@ -230,10 +250,12 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       <li><b>Owners.</b> For every basin the city does not code as property-owner maintained, and for property-owner basins of a quarter acre or more, the parcel under the basin's center was looked up in Maricopa County parcel records. Smaller property-owner basins are shown as house lots with no owner name.</li>
       <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos flown on June 7, 2025, read at about 2 meters per pixel. June is the dry season before the monsoon, so annual grass and weeds have dried out and what reads green is trees, shrubs or irrigated turf. A pixel counts as plant cover when its vegetation index (NDVI) is 0.06 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
       <li><b>Seasonal green.</b> Each basin was also measured on the September 15, 2023 photo, taken just after the monsoon. Where that reading is much higher than June's, the basin's card says so.</li>
+      <li><b>Greenness by month.</b> For the 1,420 basins of half an acre or more that hold at least 12 whole satellite pixels, the card has a chart of monthly NDVI from the Sentinel-2 satellites, January 2019 to now. Each month is the median of up to four clear dates, with cloud and shadow removed, averaged over the 10 meter pixels that lie fully inside the outline. Under the chart is the rise after the monsoon: the typical greenest month of August to October minus the typical May and June. A basin that is low in May and June and rises after rain has seasonal growth, mostly annual grass and weeds. A basin that stays up in May and June has cover that lasts. This number does not change the bare, sparse and green classes or the rankings.</li>
+      <li><b>Photo years.</b> When zoomed in, a control on the map swaps the aerial photo for another year: 2010, 2013, 2015, 2017, 2019, 2021, 2023 or 2025, each shown with the dates it was flown. The outlines, colors and cover numbers stay those of June 2025.</li>
       <li><b>Left out.</b> 167 basins (232 acres) are hidden and not counted because they cannot be planted: they lie on a golf course, airport land, a sports field or a cemetery, by OpenStreetMap outlines and parcel owner names. A switch above the lists shows them.</li>
       <li><b>Bare acres.</b> Basin area times the share of it without plant cover.</li>
     </ul>
-    <p><b>What it cannot tell you.</b> Green means any live plants: turf grass, weeds or natives all read the same. Most green basins in Mesa are irrigated turf. Gravel, decomposed granite and concrete read as bare. Dormant plants and thin desert shrubs can read as bare, and anything planted or grown since June 2025 is not in the photo. The bare acreage is an upper bound on what could be planted, not a count of plantable land: other basins may be ruled out for reasons this map cannot see. Nothing here was checked on the ground, so visit a basin before you make a claim about it.</p>
+    <p><b>What it cannot tell you.</b> Green means any live plants: turf grass, weeds or natives all read the same. Most green basins in Mesa are irrigated turf. Gravel, decomposed granite and concrete read as bare. Dormant plants and thin desert shrubs can read as bare, and anything planted or grown since June 2025 is not in the photo. The bare acreage is an upper bound on what could be planted, not a count of plantable land: other basins may be ruled out for reasons this map cannot see. The satellite pixels are 10 meters wide, so in a narrow or small basin they take in some of the edge and what is next to it, a few trees or a strip of turf can move the reading, and basins under half an acre have no chart. The aerial photos were flown in different months: 2021 in October to December and 2023 in September, after the monsoon, and part of 2010 in August, so those years look greener than the June photos for reasons that have nothing to do with planting. Nothing here was checked on the ground, so visit a basin before you make a claim about it.</p>
     <p style="margin-bottom:0"><button class="btn" type="button" id="closemethod">Close</button></p>
   </div>
 </div>
@@ -285,26 +307,73 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   var RASTER = { 'raster-saturation': -0.35, 'raster-contrast': 0.08, 'raster-fade-duration': 250,
     'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 0.62, 16, 0.92] };
   var COLOR = ['match', ['get', 'k'], 0, '#ff7a2e', 1, '#f2c14e', 2, '#7bc67e', '#5ab4d6'];
-  var LIVE_IMAGERY = true; /* sharp USGS aerial tiles when zoomed in; needs a host that allows outside images */
+  var LIVE_IMAGERY = true; /* sharp aerial tiles from outside services when zoomed in, with a choice of photo year; needs a host that allows outside images */
+
+  /* Photo years held by the Planetary Computer for Mesa, with the dates the planes flew. The cover numbers always come from 2025. */
+  var YEARS = [[2010, 'June 7 to 8 and August 15, 2010'], [2013, 'June 5, 2013'], [2015, 'May 29 and June 1, 2015'], [2017, 'June 2 and 4, 2017'], [2019, 'June 14 and 17, 2019'],
+    [2021, 'October 13 to December 2, 2021, most of it on October 13 and 14'], [2023, 'September 15, 2023'], [2025, 'June 7, 2025']];
+  var PC = 'https://planetarycomputer.microsoft.com/api/data/v1/mosaic/', year = 2025, wantYear = 2025, mosaics = {}, liveKind = '';
+  function mosaic(y) {
+    if (!mosaics[y]) {
+      mosaics[y] = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['naip'], 'filter-lang': 'cql2-json', filter: { op: 'and', args: [
+        { op: '=', args: [{ property: 'collection' }, 'naip'] }, { op: '=', args: [{ property: 'naip:state' }, 'az'] },
+        { op: 'anyinteracts', args: [{ property: 'datetime' }, { interval: [y + '-01-01T00:00:00Z', y + '-12-31T23:59:59Z'] }] }] } }) })
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (j) { if (!j.searchid) throw 0; return j.searchid; });
+      mosaics[y].catch(function () { delete mosaics[y]; });
+    }
+    return mosaics[y];
+  }
+  function setLive(url, minzoom) {
+    if (map.getLayer('live')) map.removeLayer('live');
+    if (map.getSource('live')) map.removeSource('live');
+    /* bounds: Arizona is covered in every year, so no tile outside the photo set is ever requested */
+    map.addSource('live', { type: 'raster', tileSize: 512, minzoom: minzoom, maxzoom: 19, bounds: [-112.3, 33.05, -111.2, 33.77], tiles: [url] });
+    map.addLayer({ id: 'live', type: 'raster', source: 'live', minzoom: minzoom, paint: RASTER }, 'glow');
+  }
+  function yearText() {
+    var d = ''; YEARS.forEach(function (y) { if (y[0] === year) d = y[1]; });
+    return year === 2025 ? '<b>Flown ' + d + '.</b> The cover numbers are measured on this photo.'
+      : '<b>Flown ' + d + '.</b> The month differs between years: a photo taken after the monsoon (August to October) looks greener than a June photo. Colors and cover numbers stay June 2025.';
+  }
+  function yearUi(note) {
+    var el = $('years'), z = map.getZoom() >= 13;
+    el.classList.toggle('on', liveKind === 'pc'); el.classList.toggle('pick', z);
+    $('year-sel').value = wantYear;
+    $('year-msg').innerHTML = z ? (note ? note + ' ' : wantYear !== year ? 'Loading the ' + wantYear + ' photo. ' : '') + yearText() : 'Zoom in to choose the year of the aerial photo.';
+  }
+  function setYear(y) {
+    wantYear = y; yearUi();
+    mosaic(y).then(function (id) {
+      if (wantYear !== y) return;
+      /* 2025 is also the baked photo, so it is only fetched when zoomed in close; other years cover every zoom where the control shows */
+      setLive(PC + id + '/tiles/WebMercatorQuad/{z}/{x}/{y}@2x?collection=naip&assets=image&asset_bidx=image%7C1%2C2%2C3&format=jpeg', y === 2025 ? 15 : 13);
+      year = y; liveKind = 'pc'; yearUi();
+    }).catch(function () {
+      if (wantYear !== y) return;
+      wantYear = year;
+      if (!liveKind) {
+        /* first load failed: fall back to the USGS service (September 2023 photo) and leave the year control hidden */
+        liveKind = 'usgs';
+        setLive('https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image', 15);
+        yearUi();
+      } else yearUi('The ' + y + ' photo did not load. Still showing ' + year + '.');
+    });
+  }
+  function initYears() {
+    var sel = $('year-sel');
+    YEARS.forEach(function (y) { var o = document.createElement('option'); o.value = y[0]; o.textContent = y[0]; sel.appendChild(o); });
+    sel.addEventListener('change', function () { setYear(+this.value); });
+    /* a tile that fails to load leaves the baked photo showing; keep it out of the console */
+    map.on('error', function (e) { if (e && e.sourceId === 'live') return; if (window.console) console.error(e && e.error || e); });
+    map.on('zoomend', function () { yearUi(); });
+    setYear(2025);
+  }
 
   function onLoad() {
     map.addSource('ov', { type: 'image', url: BASE.overview.u, coordinates: BASE.overview.c });
     map.addLayer({ id: 'ov', type: 'raster', source: 'ov', paint: RASTER });
-    if (LIVE_IMAGERY) {
-      /* June 2025 photo, the same one the cover is measured on, served by the Planetary Computer; the older USGS service is the fallback */
-      var usgs = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image';
-      var addLive = function (url, size) {
-        if (map.getSource('live')) return;
-        map.addSource('live', { type: 'raster', tileSize: size, minzoom: 15, maxzoom: 19, tiles: [url] });
-        map.addLayer({ id: 'live', type: 'raster', source: 'live', minzoom: 15, paint: RASTER }, 'glow');
-      };
-      fetch('https://planetarycomputer.microsoft.com/api/data/v1/mosaic/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['naip'], 'filter-lang': 'cql2-json', filter: { op: 'and', args: [
-        { op: '=', args: [{ property: 'collection' }, 'naip'] }, { op: '=', args: [{ property: 'naip:state' }, 'az'] },
-        { op: 'anyinteracts', args: [{ property: 'datetime' }, { interval: ['2025-01-01T00:00:00Z', '2025-12-31T23:59:59Z'] }] }] } }) })
-        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
-        .then(function (j) { if (!j.searchid) throw 0; addLive('https://planetarycomputer.microsoft.com/api/data/v1/mosaic/' + j.searchid + '/tiles/WebMercatorQuad/{z}/{x}/{y}@2x?collection=naip&assets=image&asset_bidx=image%7C1%2C2%2C3&format=jpeg', 512); })
-        .catch(function () { addLive(usgs, 512); });
-    }
+    if (LIVE_IMAGERY) initYears();
     var pts = { type: 'FeatureCollection', features: P.map(function (p) { return { type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: [p.x, p.y] } }; }) };
     map.addSource('pts', { type: 'geojson', data: pts });
     map.addSource('basins', { type: 'geojson', data: G, promoteId: 'i' });
@@ -491,6 +560,49 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   }
   function pads(x) { return window.innerWidth > 860 ? { left: 410 + x, right: (state.sel ? 380 : 0) + x, top: x, bottom: x } : { left: x, right: x, top: x, bottom: window.innerHeight * 0.54 + x }; }
 
+  /* Monthly greenness from Sentinel-2, loaded the first time a basin card opens */
+  var SER = null;
+  function series() { if (!SER) { SER = fetch('series.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }); SER.catch(function () { SER = null; }); } return SER; }
+  function drawSeries(p) {
+    series().then(function (D) {
+      var el = $('d-chart'); if (!el || state.sel !== p.i) return;
+      var H3 = '<h3>Greenness by month, from satellite</h3>', b = D.b[p.i];
+      if (!b) { el.innerHTML = H3 + '<p>This basin is too small for the satellite series. The satellite sees 10 meter squares, and a basin needs to be at least ' + D.minAcres + ' acre with ' + D.minPix + ' whole squares inside its outline.</p>'; return; }
+      el.innerHTML = H3 + chartSvg(D, b) + seasonText(b) +
+        '<p>Line: monthly vegetation index (NDVI) from Sentinel-2, averaged over the ' + b.n + ' satellite pixels that lie fully inside the outline. Bare ground reads about 0.08 to 0.15, full turf 0.5 and up. Shaded: August to October, after monsoon rain. Winter rain can bring a second rise in February and March.</p>';
+    }).catch(function () { var el = $('d-chart'); if (el && state.sel === p.i) el.innerHTML = '<h3>Greenness by month, from satellite</h3><p>The satellite series did not load. Close and reopen this basin to try again.</p>'; });
+  }
+  /* One number per basin: how much greener it gets after the monsoon than in May and June. With the dry-season level it separates lasting cover from seasonal growth. */
+  var SEASON = { dry: 18, full: 35, rise: 8 };
+  function seasonText(b) {
+    if (b.d == null || b.w == null) return '';
+    var rise = b.w - b.d, t;
+    if (b.d < SEASON.dry) t = rise >= SEASON.rise ? 'Seasonal green. It greens up after rain and dries back to near bare ground by May and June.' : 'Little green in any season.';
+    else if (rise >= SEASON.rise) t = 'Green in the dry season and greener after the monsoon.';
+    else t = b.d >= SEASON.full ? 'Green all year, with little change after the monsoon.' : 'Thin green cover that lasts through the dry season.';
+    return '<p><b>' + t + '</b> Rise after the monsoon: ' + (rise >= 0 ? '+' : '−') + (Math.abs(rise) / 100).toFixed(2) + ', from ' + (b.d / 100).toFixed(2) + ' in a typical May and June to ' + (b.w / 100).toFixed(2) + ' in the greenest month of a typical August to October.</p>';
+  }
+  function chartSvg(D, b) {
+    var W = 324, H = 138, L = 26, R = 6, T = 14, B = 20, n = D.months, y0 = +D.start.slice(0, 4), m0 = +D.start.slice(5, 7) - 1;
+    var top = 0.6; b.s.forEach(function (v) { if (v != null && v / 100 > top) top = Math.ceil(v / 20) / 5; });
+    var X = function (i) { return L + (W - L - R) * i / (n - 1); }, Y = function (v) { return T + (H - T - B) * (1 - Math.max(0, v) / top); };
+    var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly greenness of this basin from ' + D.start.slice(0, 4) + ' to now">', i, k;
+    for (i = 0; i < n; i++) { k = (m0 + i) % 12; if (k === 7) o += '<rect x="' + X(i - 0.5).toFixed(1) + '" y="' + T + '" width="' + (X(Math.min(n - 1, i + 2.5)) - X(i - 0.5)).toFixed(1) + '" height="' + (H - T - B) + '" fill="#7bc67e" opacity="0.13"/>'; }
+    for (var v = 0; v <= top + 0.001; v += 0.2) o += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#2c342b"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + v.toFixed(1) + '</text>';
+    for (i = 0; i < n; i++) { if ((m0 + i) % 12 === 0) { var yr = y0 + Math.floor((m0 + i) / 12); o += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + (H - B) + '" y2="' + (H - B + 3) + '" stroke="#9aa394"/><text x="' + X(i + 6).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + yr + '</text>'; } }
+    var ph = (2025 - y0) * 12 + 5 - m0 + 0.2;
+    if (ph >= 0 && ph <= n - 1) o += '<line x1="' + X(ph).toFixed(1) + '" x2="' + X(ph).toFixed(1) + '" y1="' + (T - 3) + '" y2="' + (H - B) + '" stroke="#ff7a2e" stroke-dasharray="3 2"/><text x="' + (X(ph) - 3).toFixed(1) + '" y="' + (T - 5) + '" text-anchor="end" style="fill:#ff7a2e">June 2025 photo</text>';
+    o += '<text x="' + L + '" y="' + (T - 5) + '">NDVI</text>';
+    var path = '', pen = false, dots = '';
+    b.s.forEach(function (v, i) {
+      if (v == null) { pen = false; return; }
+      path += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v / 100).toFixed(1); 
+      if (!pen && (i === n - 1 || b.s[i + 1] == null)) dots += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v / 100).toFixed(1) + '" r="1.2" fill="#e9ecdf"/>';
+      pen = true;
+    });
+    return o + '<path d="' + path + '" fill="none" stroke="#e9ecdf" stroke-width="1.3" stroke-linejoin="round"/>' + dots + '</svg>';
+  }
+
   var byFac = null;
   function findBasin(q) {
     if (!byFac) { byFac = {}; P.forEach(function (p) { if (p.f) byFac[p.f.toUpperCase()] = p; }); }
@@ -532,6 +644,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       (p.k === 3 ? '' : '<div><div class="cover"><i style="width:' + (100 - p.v) + '%"></i></div><div class="covlab"><span>' + (100 - p.v) + '% bare</span><span>' + p.v + '% plants</span></div></div>') +
       (p.u ? '<div class="warn">Not a planting candidate: this basin is ' + UNFIT[p.u] + '. It is left out of the totals and rankings.</div>' : '') +
       '<dl class="facts">' + facts.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      '<div class="chart" id="d-chart"><h3>Greenness by month, from satellite</h3><p>Loading the satellite series.</p></div>' +
       '<div class="acts">' +
         '<a class="btn go" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=' + p.y + ',' + p.x + '&zoom=19&basemap=satellite">Open in Google Maps</a>' +
         (p.ap ? '<a class="btn" target="_blank" rel="noopener" href="https://mcassessor.maricopa.gov/mcs/?q=' + encodeURIComponent(p.ap) + '">County parcel record</a>' : '') +
@@ -545,6 +658,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
       var b = this;
       try { navigator.clipboard.writeText(summary).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Copy blocked here'; }); } catch (err) { b.textContent = 'Copy blocked here'; }
     });
+    drawSeries(p);
     d.classList.add('on'); d.scrollTop = 0;
     renderList(); renderFavs();
     if (fly || map.getZoom() < 13) {
