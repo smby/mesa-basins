@@ -1,5 +1,9 @@
 import json, math, re, collections
-d=json.load(open("data/basins_raw.geojson")); z=json.load(open("data/zonal.json")); own=json.load(open("data/owners.json"))
+d=json.load(open("data/basins_raw.geojson")); own=json.load(open("data/owners.json"))
+z=json.load(open("data/zonal25.json"))   # June 2025, dry season: what is green then is perennial
+z23=json.load(open("data/zonal.json"))   # September 2023, just after the monsoon: includes annual grass
+unfit=json.load(open("data/unfit.json")) # golf courses, airports, sports fields, cemeteries
+VEG="v06"  # bare soil reads about -0.04 on this photo against +0.02 on the 2023 one, so the cut is 0.06 instead of 0.12
 CAT={"COM":"city","HOA":"hoa","POA":"hoa","MSD":"school","GSD":"school","DOT":"public","MFC":"public","MAR":"public","PMGAA":"public","ASLD":"public","TOG":"public","SRP":"public","PVT":"private","None":"private","UNK":"private","PropOwner":"lot"}
 MAINT={"COM":"City of Mesa","HOA":"Homeowners association","POA":"Property owners association","MSD":"Mesa Public Schools","GSD":"Gilbert Public Schools","DOT":"Arizona Dept. of Transportation","MFC":"Flood Control District of Maricopa County","MAR":"Maricopa County","PMGAA":"Phoenix-Mesa Gateway Airport Authority","ASLD":"Arizona State Land Dept.","TOG":"Town of Gilbert","SRP":"Salt River Project","PVT":"Private owner","None":"Not listed","UNK":"Not listed","PropOwner":"Property owner"}
 SMALL={"of","the","and","at","in","for","no"}; KEEP={"LLC","LP","LLP","HOA","INC","II","III","IV","NTT","DMB","BCB","TC","RD","USA","AZ","LDS","ETAL"}
@@ -55,7 +59,7 @@ for f in d["features"]:
         elif re.search(r"ASSOC|\bHOA\b|\bASSN\b|HOMEOWNERS",u): cat="hoa"
         elif re.search(r"AIRPORT AUTH|FLOOD CONTROL|MARICOPA COUNTY|ARIZONA STATE|STATE OF ARIZONA|UNITED STATES|TOWN OF|CITY OF|SALT RIVER PROJECT",u): cat="public"
         else: cat="private"
-    veg=zz["veg"]; water=zz["ndvi"]<-0.04
+    veg=zz[VEG]; water=zz["ndvi"]<-0.10  # standing water in the dry season; the cut was -0.04 on the 2023 photo
     k=3 if water else (0 if veg<0.20 else 1 if veg<0.55 else 2)
     bare=0 if water else acres*(1-veg)
     o=own.get(str(oid)) or {}
@@ -77,19 +81,24 @@ for f in d["features"]:
     ls=p.get("TransReports_vw_Storm_Lastworked_Export_LastServiced")
     pr={"i":oid,"f":p["swRETENTION_FACILITYID"],"m":code,"c":cat,"a":round(acres,3),"v":round(veg*100),"k":k,"b":round(bare,3),"o":oi,"x":round(cx,5),"y":round(cy,5)}
     if ls and ls!="NULL": pr["ls"]=ls[:10]
+    uf=unfit.get(str(oid))
+    if uf: pr["u"]={"golf":"g","airport":"a","pitch":"s","cemetery":"c"}[uf["k"]]
+    old=z23.get(str(oid))
+    if old and not water and cat!="lot": pr["g"]=round(old["veg"]*100)
     if cat!="lot":
         if o.get("SITE_ADDRESS") and o["SITE_ADDRESS"].strip(): pr["ad"]=re.sub(r"\s+"," ",o["SITE_ADDRESS"]).strip().title()
         if o.get("APN"): pr["ap"]=o["APN"]
     feats.append({"type":"Feature","id":oid,"properties":pr,"geometry":{"type":g["type"],"coordinates":coords}})
 # rank targets
-T=[f for f in feats if f["properties"]["c"]!="lot" and f["properties"]["k"]!=3 and f["properties"]["a"]>=0.25]
+T=[f for f in feats if f["properties"]["c"]!="lot" and f["properties"]["k"]!=3 and f["properties"]["a"]>=0.25 and "u" not in f["properties"]]
 T.sort(key=lambda f:-f["properties"]["b"])
 for r,f in enumerate(T): f["properties"]["r"]=r+1
 for f in T[:180]: f["properties"]["t"]=1
 json.dump({"type":"FeatureCollection","features":feats},open("site/basins.json","w"),separators=(",",":"))
-P=[f["properties"] for f in feats]
+ALL=[f["properties"] for f in feats]
+P=[p for p in ALL if "u" not in p]  # totals leave out basins that cannot be planted
 tot=lambda fn:sum(fn(p) for p in P)
-S={"n":len(P),"acres":round(tot(lambda p:p["a"])),"bareAcres":round(tot(lambda p:p["b"])),"nonLot":sum(1 for p in P if p["c"]!="lot"),
+S={"nAll":len(ALL),"unfit":{u:{"n":sum(1 for p in ALL if p.get("u")==u),"acres":round(sum(p["a"] for p in ALL if p.get("u")==u))} for u in "gasc"},"n":len(P),"acres":round(tot(lambda p:p["a"])),"bareAcres":round(tot(lambda p:p["b"])),"nonLot":sum(1 for p in P if p["c"]!="lot"),
    "byClass":{k:{"n":sum(1 for p in P if p["k"]==k),"acres":round(tot(lambda p:p["a"] if p["k"]==k else 0))} for k in range(4)},
    "byCat":{c:{"n":sum(1 for p in P if p["c"]==c),"acres":round(tot(lambda p:p["a"] if p["c"]==c else 0)),"bare":round(tot(lambda p:p["b"] if p["c"]==c else 0))} for c in ["city","hoa","school","public","private","lot"]}}
 ag=collections.defaultdict(lambda:[0,0.0,0.0])
@@ -99,6 +108,6 @@ S["owners"]=olist
 S["top"]=[{"o":o,"n":v[0],"a":round(v[1],1),"b":round(v[2],1)} for o,v in sorted(ag.items(),key=lambda kv:-kv[1][2])[:40]]
 json.dump(S,open("site/summary.json","w"),separators=(",",":"))
 json.dump([{"i":f["properties"]["i"],"g":f["geometry"]} for f in T[:180]],open("data/thumb_targets.json","w"))
-import os; print(os.path.getsize("site/basins.json")//1024,"KB"); print({k:S[k] for k in ["n","acres","bareAcres","nonLot","byClass","byCat"]})
+import os; print(os.path.getsize("site/basins.json")//1024,"KB"); print({k:S[k] for k in ["nAll","unfit","n","acres","bareAcres","nonLot","byClass","byCat"]})
 for t in S["top"][:12]: print(olist[t["o"]],t)
 for f in T[:8]: print(f["properties"])

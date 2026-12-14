@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bare basins of Mesa</title>
 <meta name="claude:search" content="An interactive aerial map of every stormwater retention basin in Mesa, Arizona, colored by how much plant cover each one has. Filter basins by who maintains them, by cover and by size, open a ranked list of the largest bare basins, and see which owners hold the most bare ground. Dark satellite map with glowing orange, yellow and green basins and a side panel of rankings. Also called a retention basin map, bioretention opportunity map or native planting target map.">
-<meta name="description" content="Every stormwater retention basin in Mesa, Arizona, mapped by plant cover and owner. 2,032 acres are bare ground.">
+<meta name="description" content="Every stormwater retention basin in Mesa, Arizona, mapped by plant cover and owner. 1,866 acres are bare ground.">
 <meta property="og:title" content="Bare basins of Mesa">
-<meta property="og:description" content="8,931 retention basins. 2,032 acres of bare ground. See where they are and who owns them.">
+<meta property="og:description" content="8,931 retention basins. 1,866 acres of bare ground. See where they are and who owns them.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -102,6 +102,10 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
 #fav-n { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0; }
 .favbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
 .btn.saved { border-color: var(--blaze); color: var(--blaze); }
+.tog { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--muted); cursor: pointer; line-height: 1.35; }
+.tog input { accent-color: var(--blaze); flex: none; transform: translateY(2px); }
+.tog b { color: var(--ink); } .mut { color: var(--muted); }
+.warn { border: 1px solid var(--straw); border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: var(--straw); }
 .empty { padding: 20px; color: var(--muted); font-size: 14px; }
 #foot { padding: 9px 20px 10px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 #foot button { color: var(--straw); text-decoration: underline; }
@@ -160,13 +164,13 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
 <aside id="panel">
   <div id="head">
     <div class="eyebrow">Mesa, Arizona · stormwater retention basins</div>
-    <h1><span class="hot num" id="h-bare">2,032</span> acres of bare ground</h1>
-    <p id="lede">Mesa has <b id="h-n">8,931</b> retention basins. From the air, more than half of their area has no plant cover. Every one could hold native plants. This map shows where they are and who to ask.</p>
+    <h1><span class="hot num" id="h-bare">1,866</span> acres of bare ground</h1>
+    <p id="lede">Mesa has <b id="h-n">8,931</b> retention basins. In a dry-season aerial photo, <b id="h-pct">more than half</b> of their area has no plant cover. This map shows where the bare ground is and who to ask.</p>
   </div>
   <div id="tiles">
-    <div class="tile"><div class="v" id="t-n">8,931</div><div class="l">basins shown</div></div>
-    <div class="tile"><div class="v" id="t-a">3,649</div><div class="l">acres shown</div></div>
-    <div class="tile bare"><div class="v" id="t-p">56%</div><div class="l">of that area is bare</div></div>
+    <div class="tile"><div class="v" id="t-n">8,764</div><div class="l">basins shown</div></div>
+    <div class="tile"><div class="v" id="t-a">3,416</div><div class="l">acres shown</div></div>
+    <div class="tile bare"><div class="v" id="t-p">55%</div><div class="l">of that area is bare</div></div>
   </div>
   <div id="filters">
     <div class="frow">
@@ -180,6 +184,9 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <div class="frow">
       <div class="flabel"><label for="minsize">Smallest basin shown</label><span id="minlab" class="num">any size</span></div>
       <input type="range" id="minsize" min="0" max="6" step="1" value="0">
+    </div>
+    <div class="frow" id="unfitrow">
+      <label class="tog"><input type="checkbox" id="unfit-on"> <span>Show <b id="unfit-n"></b> basins that cannot be planted <span class="mut">(golf courses, airports, sports fields, cemeteries)</span></span></label>
     </div>
     <div id="ownerpin"><span>Only <b id="ownername"></b></span><button id="ownerclear" type="button">Show all owners</button></div>
     <div id="showing"></div>
@@ -221,10 +228,12 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     <ul>
       <li><b>Basins.</b> All 8,931 polygons in the City of Mesa's public Retention Basin layer, with the city's own record of who maintains each one. Downloaded December 2026.</li>
       <li><b>Owners.</b> For every basin the city does not code as property-owner maintained, and for property-owner basins of a quarter acre or more, the parcel under the basin's center was looked up in Maricopa County parcel records. Smaller property-owner basins are shown as house lots with no owner name.</li>
-      <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos, read at about 2 meters per pixel. A pixel counts as plant cover when its vegetation index (NDVI) is 0.12 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
+      <li><b>Plant cover.</b> USDA National Agriculture Imagery Program aerial photos flown on June 7, 2025, read at about 2 meters per pixel. June is the dry season before the monsoon, so annual grass and weeds have dried out and what reads green is trees, shrubs or irrigated turf. A pixel counts as plant cover when its vegetation index (NDVI) is 0.06 or higher. Bare is under 20% cover, sparse is 20 to 55%, green is 55% or more.</li>
+      <li><b>Seasonal green.</b> Each basin was also measured on the September 15, 2023 photo, taken just after the monsoon. Where that reading is much higher than June's, the basin's card says so.</li>
+      <li><b>Left out.</b> 167 basins (232 acres) are hidden and not counted because they cannot be planted: they lie on a golf course, airport land, a sports field or a cemetery, by OpenStreetMap outlines and parcel owner names. A switch above the lists shows them.</li>
       <li><b>Bare acres.</b> Basin area times the share of it without plant cover.</li>
     </ul>
-    <p><b>What it cannot tell you.</b> Green means any live plants: turf grass, weeds or natives all read the same. Most green basins in Mesa are irrigated turf. Gravel, decomposed granite and concrete read as bare. Dormant plants can read as bare. The photo date varies by flight and may be a few years old. Nothing here was checked on the ground, so visit a basin before you make a claim about it.</p>
+    <p><b>What it cannot tell you.</b> Green means any live plants: turf grass, weeds or natives all read the same. Most green basins in Mesa are irrigated turf. Gravel, decomposed granite and concrete read as bare. Dormant plants and thin desert shrubs can read as bare, and anything planted or grown since June 2025 is not in the photo. The bare acreage is an upper bound on what could be planted, not a count of plantable land: other basins may be ruled out for reasons this map cannot see. Nothing here was checked on the ground, so visit a basin before you make a claim about it.</p>
     <p style="margin-bottom:0"><button class="btn" type="button" id="closemethod">Close</button></p>
   </div>
 </div>
@@ -245,7 +254,8 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   var MAINT = { COM: 'City of Mesa', HOA: 'Homeowners association', POA: 'Property owners association', MSD: 'Mesa Public Schools', GSD: 'Gilbert Public Schools', DOT: 'Arizona Dept. of Transportation', MFC: 'Flood Control District of Maricopa County', MAR: 'Maricopa County', PMGAA: 'Phoenix-Mesa Gateway Airport Authority', ASLD: 'Arizona State Land Dept.', TOG: 'Town of Gilbert', SRP: 'Salt River Project', PVT: 'Private owner', None: 'Not listed', UNK: 'Not listed', PropOwner: 'The property owner' };
   var SIZES = [0, 0.1, 0.25, 0.5, 1, 2, 5];
   var PLACES = [['Downtown Mesa', -111.8315, 33.4152], ['Gateway Airport', -111.655, 33.3078], ['Falcon Field', -111.728, 33.4608], ['Eastmark', -111.612, 33.322], ['Las Sendas', -111.655, 33.482], ['Dobson Ranch', -111.873, 33.372]];
-  var state = { cat: {}, cov: { 0: true, 1: true, 2: true, 3: true }, min: 0, owner: -1, sel: null };
+  var state = { cat: {}, cov: { 0: true, 1: true, 2: true, 3: true }, min: 0, owner: -1, sel: null, unfit: false };
+  var UNFIT = { g: 'on a golf course', a: 'on airport land', s: 'a sports field', c: 'in a cemetery' };
   CATS.forEach(function (c) { state.cat[c.k] = true; });
   var P = [], G = null, S = null, BASE = null, map = null, byId = {};
 
@@ -253,7 +263,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   function ac(a) { return a >= 10 ? fmt(a) : a >= 1 ? a.toFixed(1) : a.toFixed(2); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ownerOf(p) { return p.o >= 0 ? S.owners[p.o] : (p.c === 'lot' ? 'House lot' : (p.m === 'PropOwner' ? 'Owner not in parcel records' : MAINT[p.m] || 'Owner not matched')); }
-  function pass(p) { return state.cat[p.c] && state.cov[p.k] && p.a >= state.min && (state.owner < 0 || p.o === state.owner); }
+  function pass(p) { return state.cat[p.c] && state.cov[p.k] && p.a >= state.min && (state.owner < 0 || p.o === state.owner) && (state.unfit || !p.u); }
 
   Promise.all(['summary.json', 'basins.json', 'base.json'].map(function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }))
     .then(function (r) { S = r[0]; G = r[1]; BASE = r[2]; P = G.features.map(function (f) { byId[f.properties.i] = f; return f.properties; }); start(); })
@@ -281,8 +291,19 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     map.addSource('ov', { type: 'image', url: BASE.overview.u, coordinates: BASE.overview.c });
     map.addLayer({ id: 'ov', type: 'raster', source: 'ov', paint: RASTER });
     if (LIVE_IMAGERY) {
-      map.addSource('live', { type: 'raster', tileSize: 512, minzoom: 15, maxzoom: 19, tiles: ['https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image'] });
-      map.addLayer({ id: 'live', type: 'raster', source: 'live', minzoom: 15, paint: RASTER });
+      /* June 2025 photo, the same one the cover is measured on, served by the Planetary Computer; the older USGS service is the fallback */
+      var usgs = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&renderingRule=%7B%22rasterFunction%22%3A%22NaturalColor%22%7D&f=image';
+      var addLive = function (url, size) {
+        if (map.getSource('live')) return;
+        map.addSource('live', { type: 'raster', tileSize: size, minzoom: 15, maxzoom: 19, tiles: [url] });
+        map.addLayer({ id: 'live', type: 'raster', source: 'live', minzoom: 15, paint: RASTER }, 'glow');
+      };
+      fetch('https://planetarycomputer.microsoft.com/api/data/v1/mosaic/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['naip'], 'filter-lang': 'cql2-json', filter: { op: 'and', args: [
+        { op: '=', args: [{ property: 'collection' }, 'naip'] }, { op: '=', args: [{ property: 'naip:state' }, 'az'] },
+        { op: 'anyinteracts', args: [{ property: 'datetime' }, { interval: ['2025-01-01T00:00:00Z', '2025-12-31T23:59:59Z'] }] }] } }) })
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (j) { if (!j.searchid) throw 0; addLive('https://planetarycomputer.microsoft.com/api/data/v1/mosaic/' + j.searchid + '/tiles/WebMercatorQuad/{z}/{x}/{y}@2x?collection=naip&assets=image&asset_bidx=image%7C1%2C2%2C3&format=jpeg', 512); })
+        .catch(function () { addLive(usgs, 512); });
     }
     var pts = { type: 'FeatureCollection', features: P.map(function (p) { return { type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: [p.x, p.y] } }; }) };
     map.addSource('pts', { type: 'geojson', data: pts });
@@ -322,7 +343,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
   function intro() {
     var pad = window.innerWidth > 860 ? { left: 410, top: 0, right: 0, bottom: 0 } : { left: 0, top: 0, right: 0, bottom: window.innerHeight * 0.5 };
     if (reduce) { map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 0 }); return; }
-    count($('h-bare'), S.bareAcres, 2200, true); count($('h-n'), S.n, 1600, true); count($('t-n'), S.n, 1600); count($('t-a'), S.acres, 1900);
+    count($('h-bare'), S.bareAcres, 2200, true); count($('h-n'), S.nAll, 1600, true); count($('t-n'), S.n, 1600); count($('t-a'), S.acres, 1900);
     map.fitBounds([[-111.895, 33.3], [-111.565, 33.49]], { padding: pad, duration: 3600, easing: function (t) { return 1 - Math.pow(1 - t, 3); } });
   }
   var gen = 0;
@@ -359,6 +380,7 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     var covs = COV.filter(function (c) { return state.cov[c.k]; }).map(function (c) { return c.k; });
     var f = ['all', ['in', ['get', 'c'], ['literal', cats]], ['in', ['get', 'k'], ['literal', covs]], ['>=', ['get', 'a'], state.min]];
     if (state.owner >= 0) f.push(['==', ['get', 'o'], state.owner]);
+    if (!state.unfit) f.push(['!', ['has', 'u']]);
     if (!map || !map.getLayer('dots')) return;
     map.setFilter('dots', f); map.setFilter('fill', f); map.setFilter('line', f);
     map.setFilter('glow', f.concat([['==', ['get', 'k'], 0]]));
@@ -381,6 +403,10 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     });
     $('minsize').addEventListener('input', function () { state.min = SIZES[+this.value]; $('minlab').textContent = state.min ? state.min + ' acre' + (state.min === 1 ? '' : 's') + ' and up' : 'any size'; refresh(); });
     $('ownerclear').addEventListener('click', function () { setOwner(-1); });
+    var un = 0; for (var k in S.unfit) un += S.unfit[k].n;
+    $('unfit-n').textContent = fmt(un);
+    $('unfit-on').addEventListener('change', function () { state.unfit = this.checked; refresh(); });
+    $('h-pct').textContent = Math.round(100 * S.bareAcres / S.acres) + '%';
     $('tab-t').addEventListener('click', function () { tab('t'); }); $('tab-o').addEventListener('click', function () { tab('o'); }); $('tab-f').addEventListener('click', function () { tab('f'); });
     renderFavs();
     $('dclose').addEventListener('click', function () { select(null); });
@@ -496,13 +522,15 @@ input[type=range] { width: 100%; accent-color: var(--blaze); margin: 0; }
     if (p.ad) facts.push(['Parcel address', p.ad]);
     if (p.ap) facts.push(['Parcel number', p.ap]);
     if (p.ls) facts.push(['City last serviced', p.ls]);
+    if (p.g != null && p.g - p.v >= 15) facts.push(['Seasonal green', p.g + '% cover in Sept 2023, after the monsoon. The difference is mostly annual grass or weeds that dry out.']);
     facts.push(['City facility ID', p.f]);
     if (p.r) facts.push(['Rank by bare acres', '#' + p.r + ' of ' + fmt(S.nonLot) + ' non-house-lot basins']);
     var summary = line(p);
     $('dbody').innerHTML =
       '<h2 id="dtitle">' + esc(ownerOf(p)) + '</h2>' +
-      '<div><span class="pill" style="background:' + cov.color + '">' + cov.label + (p.k === 3 ? '' : ' · ' + p.v + '% plant cover') + '</span></div>' +
+      '<div><span class="pill" style="background:' + cov.color + '">' + cov.label + (p.k === 3 ? '' : ' · ' + p.v + '% plant cover, June 2025') + '</span></div>' +
       (p.k === 3 ? '' : '<div><div class="cover"><i style="width:' + (100 - p.v) + '%"></i></div><div class="covlab"><span>' + (100 - p.v) + '% bare</span><span>' + p.v + '% plants</span></div></div>') +
+      (p.u ? '<div class="warn">Not a planting candidate: this basin is ' + UNFIT[p.u] + '. It is left out of the totals and rankings.</div>' : '') +
       '<dl class="facts">' + facts.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
       '<div class="acts">' +
         '<a class="btn go" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=' + p.y + ',' + p.x + '&zoom=19&basemap=satellite">Open in Google Maps</a>' +
